@@ -46,15 +46,15 @@ jobs:
       - name: Simpan image sebagai arsip
         run: podman save -o image.tar $LOCAL_IMAGE
 
-      - - name: Scan kerentanan (Trivy)
-  run: |
-    podman run --rm \
-      -v "$PWD:/work" \
-      docker.io/aquasec/trivy:latest \
-      image --input /work/image.tar \
-      --severity CRITICAL,HIGH \
-      --exit-code 1 \
-      --ignore-unfixed
+      - name: Scan kerentanan (Trivy)
+        run: |
+          podman run --rm \
+            -v "$PWD:/work" \
+            docker.io/aquasec/trivy:latest \
+            image --input /work/image.tar \
+            --severity CRITICAL,HIGH \
+            --exit-code 1 \
+            --ignore-unfixed
 
       - name: Upload image sebagai artifact
         if: github.ref == 'refs/heads/main'
