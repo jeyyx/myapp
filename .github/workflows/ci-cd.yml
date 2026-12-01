@@ -16,29 +16,35 @@ permissions:
 jobs:
   ci:
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
       - name: Unit test
         run: |
           pip install -r requirements.txt pytest
-          pytest
+          pytest -v
 
       - name: Install Podman
         run: |
           sudo apt-get update
-          sudo apt-get install -y podman
+          sudo apt-get install -y podman curl
 
       - name: Build image dengan Podman
-        run: podman build -t $LOCAL_IMAGE .
+        run: |
+          podman build -t "$LOCAL_IMAGE" .
 
       - name: Smoke test container
         run: |
-          podman run -d --name smoke -p 127.0.0.1:8080:8080 $LOCAL_IMAGE
+          podman run -d --name smoke \
+            -p 127.0.0.1:8080:8080 "$LOCAL_IMAGE"
+
           for i in {1..15}; do
             if curl -fS http://127.0.0.1:8080/health; then
               podman rm -f smoke
@@ -46,12 +52,14 @@ jobs:
             fi
             sleep 2
           done
+
           podman logs smoke
           podman rm -f smoke
           exit 1
 
       - name: Simpan image sebagai arsip
-        run: podman save -o image.tar $LOCAL_IMAGE
+        run: |
+          podman save -o image.tar "$LOCAL_IMAGE"
 
       - name: Scan kerentanan (Trivy)
         run: |
@@ -75,25 +83,35 @@ jobs:
     needs: ci
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+
     steps:
       - name: Download image hasil CI
         uses: actions/download-artifact@v4
         with:
           name: image
 
+      - name: Install Podman
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y podman
+
       - name: Load image
-        run: podman load -i image.tar
+        run: |
+          podman load -i image.tar
 
       - name: Login ke Docker Hub
         env:
           DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
         run: |
           echo "$DOCKERHUB_TOKEN" | podman login docker.io \
-            -u ${{ vars.DOCKERHUB_USERNAME }} --password-stdin
+            -u "$DOCKERHUB_USERNAME" \
+            --password-stdin
 
       - name: Beri tag dan push
         run: |
-          podman tag $LOCAL_IMAGE $REMOTE_IMAGE:${{ github.sha }}
-          podman tag $LOCAL_IMAGE $REMOTE_IMAGE:latest
-          podman push $REMOTE_IMAGE:${{ github.sha }}
-          podman push $REMOTE_IMAGE:latest
+          podman tag "$LOCAL_IMAGE" "$REMOTE_IMAGE:${{ github.sha }}"
+          podman tag "$LOCAL_IMAGE" "$REMOTE_IMAGE:latest"
+
+          podman push "$REMOTE_IMAGE:${{ github.sha }}"
+          podman push "$REMOTE_IMAGE:latest"
